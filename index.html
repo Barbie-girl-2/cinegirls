@@ -1746,4 +1746,39 @@ src="https://www.facebook.com/tr?id=2038303923479512&ev=PageView&noscript=1"
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setup);
   else setup();
 })();</script>
+<script>
+(function () {
+  var KEYS = ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','fbclid'];
+  var params = new URLSearchParams(window.location.search);
+  var saved = {};
+  try { saved = JSON.parse(sessionStorage.getItem('ad_params') || '{}'); } catch (e) {}
+  KEYS.forEach(function (k) {
+    var v = params.get(k);
+    if (v) saved[k] = v;
+  });
+  try { sessionStorage.setItem('ad_params', JSON.stringify(saved)); } catch (e) {}
+
+  function decorateLink(a) {
+    try {
+      var url = new URL(a.href);
+      KEYS.forEach(function (k) {
+        if (saved[k] && !url.searchParams.has(k)) url.searchParams.set(k, saved[k]);
+      });
+      a.href = url.toString();
+    } catch (e) {}
+  }
+  function decorate() {
+    document.querySelectorAll('a[href*="lowify"]').forEach(decorateLink);
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', decorate);
+  } else {
+    decorate();
+  }
+  document.addEventListener('click', function (event) {
+    var a = event.target.closest && event.target.closest('a[href*="lowify"]');
+    if (a) decorateLink(a);
+  }, true);
+})();
+</script>
 </body></html>
