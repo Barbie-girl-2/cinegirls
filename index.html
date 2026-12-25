@@ -1549,15 +1549,12 @@ s.parentNode.insertBefore(t,s)}(window, document,'script',
 fbq('init', '1796671501419153');
 fbq('track', 'PageView');
 </script>
+<!-- End Meta Pixel Code -->
+</head><body>
 <noscript><img height="1" width="1" style="display:none"
 src="https://www.facebook.com/tr?id=1796671501419153&ev=PageView&noscript=1"
 /></noscript>
-<!-- End Meta Pixel Code -->
-</head><body>
-<!-- Meta Pixel noscript fallback -->
-<noscript><img height="1" width="1" style="display:none"
-src="https://www.facebook.com/tr?id=2038303923479512&ev=PageView&noscript=1"
-/></noscript>
+
 <div class="shell"><div aria-label="Oportunidade de lançamento" class="offer-strip" role="region"><span class="offer-message">Aproveite <strong>AGORA</strong> essa oportunidade!</span></div><header class="brandbar"><a class="brand" href="#inicio"><img alt="Cinema das Girls" decoding="async" loading="eager" src="assets/logo-cinema-das-girls.webp"/></a></header><main id="inicio"><section class="hero-shell"><img alt="Natal das Girls: todos os filmes da Barbie, +40 filmes dublados, qualidade máxima, +25 jogos clássicos e sem mensalidade" class="hero-banner" fetchpriority="high" src="assets/banner-topo-barbie.webp"/><div class="hero-offer" id="comprar-barbie">
 <div class="site-offer-fragment">
 <section class="topo-oferta">
@@ -1751,37 +1748,50 @@ src="https://www.facebook.com/tr?id=2038303923479512&ev=PageView&noscript=1"
 })();</script>
 <script>
 (function () {
-  var KEYS = ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','fbclid'];
-  var params = new URLSearchParams(window.location.search);
-  var saved = {};
-  try { saved = JSON.parse(sessionStorage.getItem('ad_params') || '{}'); } catch (e) {}
-  KEYS.forEach(function (k) {
-    var v = params.get(k);
-    if (v) saved[k] = v;
-  });
-  try { sessionStorage.setItem('ad_params', JSON.stringify(saved)); } catch (e) {}
-
-  function decorateLink(a) {
-    try {
-      var url = new URL(a.href);
-      KEYS.forEach(function (k) {
-        if (saved[k] && !url.searchParams.has(k)) url.searchParams.set(k, saved[k]);
-      });
-      a.href = url.toString();
-    } catch (e) {}
-  }
-  function decorate() {
-    document.querySelectorAll('a[href*="lowify"]').forEach(decorateLink);
-  }
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', decorate);
+  if (window.cdgLowifyURL) return;
+  const keys = ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','fbclid','conta'];
+  const storageKey = 'cdg_atribuicao_v2';
+  const query = new URLSearchParams(location.search);
+  let data = {};
+  // Uma nova entrada marcada substitui todo o conjunto anterior, inclusive o fbclid.
+  if (keys.some(k => query.get(k))) {
+    for (const k of keys) if (query.get(k)) data[k] = query.get(k);
+    try { sessionStorage.setItem(storageKey, JSON.stringify(data)); } catch (_) {}
   } else {
-    decorate();
+    try { data = JSON.parse(sessionStorage.getItem(storageKey)) || {}; } catch (_) {}
   }
-  document.addEventListener('click', function (event) {
-    var a = event.target.closest && event.target.closest('a[href*="lowify"]');
-    if (a) decorateLink(a);
-  }, true);
+
+  // Para botões JavaScript, use window.open(window.cdgLowifyURL(link), '_blank').
+  window.cdgLowifyURL = function (link) {
+    try {
+      const url = new URL(link, document.baseURI);
+      if (url.protocol !== 'https:' || !/(^|\.)lowify\.com\.br$/i.test(url.hostname)) return link;
+      let changed = false;
+      for (const k of keys) {
+        if (data[k] && !url.searchParams.has(k)) {
+          url.searchParams.set(k, data[k]);
+          changed = true;
+        }
+      }
+      return changed ? url.href : link;
+    } catch (_) { return link; }
+  };
+
+  function update(a) {
+    const next = window.cdgLowifyURL(a.href);
+    if (next !== a.href) a.href = next;
+  }
+  function init() {
+    document.querySelectorAll('a[href]').forEach(update);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+  for (const type of ['click','auxclick','contextmenu']) {
+    document.addEventListener(type, function (event) {
+      const a = event.target.closest && event.target.closest('a[href]');
+      if (a) update(a);
+    }, true);
+  }
 })();
 </script>
 </body></html>
