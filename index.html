@@ -1746,79 +1746,84 @@ src="https://www.facebook.com/tr?id=1796671501419153&ev=PageView&noscript=1"
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setup);
   else setup();
 })();</script>
-<script>
+<script id="lowify-utm-repass">
 (function () {
-  if (window.cdgLowifyURL) return;
-  const CHAVE = 'cinema_tracking_v1';
-  const VALIDADE = 30 * 24 * 60 * 60 * 1000;
-  const extras = ['fbclid','placement','ad_id','adset_id','campaign_id','src','sck','conta'];
-  const permitido = k => k.startsWith('utm_') || extras.includes(k);
-  const capturados = {};
-  new URLSearchParams(location.search).forEach((v,k) => {
-    if (permitido(k) && v) capturados[k] = v;
+  'use strict';
+  var PARAMS = [
+    'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
+    'fbclid', 'gclid', 'ttclid', 'src', 'sck'
+  ];
+  var KEY = 'lowify_tracking_params_v2';
+  var current = new URLSearchParams(window.location.search);
+  var captured = {};
+  PARAMS.forEach(function (p) {
+    var value = current.get(p);
+    if (value) captured[p] = value;
   });
-  // Cada entrada marcada substitui a anterior. Visitas diretas não renovam o prazo.
-  let registro = {dados: capturados, quando: Date.now()};
+
+  // Uma nova entrada marcada substitui a anterior por inteiro.
+  // Uma visita sem parâmetros na mesma sessão conserva a atribuição.
+  var saved = captured;
   try {
-    if (Object.keys(capturados).length) {
-      localStorage.setItem(CHAVE, JSON.stringify(registro));
+    if (Object.keys(captured).length) {
+      sessionStorage.setItem(KEY, JSON.stringify(captured));
     } else {
-      const salvo = JSON.parse(localStorage.getItem(CHAVE) || 'null');
-      if (salvo && salvo.dados && Date.now() - salvo.quando < VALIDADE) registro = salvo;
-      else if (salvo) localStorage.removeItem(CHAVE);
-    }
-  } catch (_) {}
-  const params = Object.fromEntries(Object.entries(registro.dados).filter(([k]) => permitido(k)));
-  if (!params.src && params.utm_content) params.src = params.utm_content;
-  if (!params.sck && params.ad_id) params.sck = params.ad_id;
-  const marcado = Object.keys(params).length > 0;
-
-  function lerCookie(nome) {
-    try {
-      const m = document.cookie.match(new RegExp('(?:^|;\\s*)' + nome + '=([^;]*)'));
-      return m ? decodeURIComponent(m[1]) : null;
-    } catch (_) { return null; }
-  }
-  window.cdgLowifyURL = function (link) {
-    if (!marcado) return link;
-    try {
-      const url = new URL(link, document.baseURI);
-      if (url.protocol !== 'https:' || !/(^|\.)lowify\.com\.br$/i.test(url.hostname)) return link;
-      Object.entries(params).forEach(([k,v]) => url.searchParams.set(k,v));
-      // O pixel pode definir os cookies depois da primeira renderização.
-      for (const key of ['fbp','fbc']) {
-        const valor = lerCookie('_' + key);
-        if (valor) url.searchParams.set(key, valor);
-      }
-      return url.href;
-    } catch (_) { return link; }
-  };
-
-  function update(a) {
-    const next = window.cdgLowifyURL(a.href);
-    if (next !== a.href) a.href = next;
-  }
-  if (marcado) new MutationObserver(records => {
-    for (const record of records) {
-      if (record.type === 'attributes' && record.target.matches('a[href]')) update(record.target);
-      for (const node of record.addedNodes) {
-        if (node.nodeType !== 1) continue;
-        if (node.matches('a[href]')) update(node);
-        node.querySelectorAll('a[href]').forEach(update);
+      var previous = JSON.parse(sessionStorage.getItem(KEY) || '{}');
+      if (previous && typeof previous === 'object') {
+        PARAMS.forEach(function (p) {
+          if (typeof previous[p] === 'string' && previous[p]) saved[p] = previous[p];
+        });
       }
     }
-  }).observe(document.body, {childList:true, subtree:true, attributes:true, attributeFilter:['href']});
+  } catch (e) {}
+
+  if (!Object.keys(saved).length) return;
+
+  function decorate(link) {
+    try {
+      var url = new URL(link.href, window.location.href);
+      if (url.protocol !== 'https:' || !/(^|\.)lowify\.com\.br$/i.test(url.hostname)) return;
+      PARAMS.forEach(function (p) {
+        if (saved[p] && !url.searchParams.has(p)) url.searchParams.set(p, saved[p]);
+      });
+      // Não reescreve o href se não houver mudança (evita ciclo no observer).
+      if (link.href !== url.href) link.href = url.href;
+    } catch (e) {}
+  }
+
+  function scan(root) {
+    if (root && root.querySelectorAll) root.querySelectorAll('a[href]').forEach(decorate);
+  }
+
   function init() {
-    document.querySelectorAll('a[href]').forEach(update);
+    scan(document);
+    new MutationObserver(function (mutations) {
+      mutations.forEach(function (mutation) {
+        if (mutation.type === 'attributes' && mutation.target.matches('a[href]')) {
+          decorate(mutation.target);
+        }
+        mutation.addedNodes.forEach(function (node) {
+          if (node.nodeType !== 1) return;
+          if (node.matches && node.matches('a[href]')) decorate(node);
+          scan(node);
+        });
+      });
+    }).observe(document.documentElement, {
+      childList: true, subtree: true, attributes: true, attributeFilter: ['href']
+    });
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
-  for (const type of ['click','auxclick','contextmenu']) {
-    document.addEventListener(type, function (event) {
-      const a = event.target.closest && event.target.closest('a[href]');
-      if (a) update(a);
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+  ['click', 'auxclick', 'contextmenu'].forEach(function (eventName) {
+    document.addEventListener(eventName, function (event) {
+      var link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+      if (link) decorate(link);
     }, true);
-  }
+  });
 })();
 </script>
 </body></html>
